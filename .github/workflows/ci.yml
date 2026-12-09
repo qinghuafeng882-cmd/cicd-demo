@@ -1,0 +1,33 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v7
+
+      - name: Run shellcheck on scripts
+        run: shellcheck scripts/smoke-test.sh
+
+      - name: Build image and run smoke test
+        run: |
+          docker build -t cicd-demo:${{ github.sha }} .
+          docker run -d --rm --name test-web -p 18080:80 cicd-demo:${{ github.sha }}
+          trap 'docker rm -f test-web >/dev/null 2>&1 || true' EXIT
+          sleep 2
+          bash scripts/smoke-test.sh http://127.0.0.1:18080
