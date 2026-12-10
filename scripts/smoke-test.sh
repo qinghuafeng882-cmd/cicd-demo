@@ -7,6 +7,6 @@ if [ $# -lt 1 ]; then
 fi
 
 TARGET_URL="$1"
-BODY=$(curl -fsS --connect-timeout 3 $TARGET_URL)
+BODY=$(curl -fsS --connect-timeout 3 "$TARGET_URL")
 echo "$BODY" | grep -q "CI/CD Demo"
 echo "Smoke test passed: $TARGET_URL"
