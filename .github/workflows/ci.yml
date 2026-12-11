@@ -39,6 +39,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image_tag: ${{ steps.extract_sha.outputs.image_tag }}
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7
@@ -69,3 +71,40 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Export immutable SHA tag
+        id: extract_sha
+        env:
+          META_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          SHA_TAG=$(printf '%s\n' "$META_TAGS" | grep -m1 -oE 'sha-[0-9a-f]+')
+          [ -n "$SHA_TAG" ]
+          echo "image_tag=$SHA_TAG" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: build-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://github.com/${{ github.repository }}/releases/tag/${{ needs.build-and-push.outputs.image_tag }}
+    permissions:
+      contents: write
+    steps:
+      - name: Publish approved release tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_NAME: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
+          IMAGE_REF: ghcr.io/${{ github.repository }}:${{ needs.build-and-push.outputs.image_tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$REPO_NAME" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists, skipping."
+          else
+            gh release create "$RELEASE_TAG" \
+              --repo "$REPO_NAME" \
+              --target "$TARGET_SHA" \
+              --title "Release $RELEASE_TAG" \
+              --notes "Approved image: $IMAGE_REF"
+          fi
